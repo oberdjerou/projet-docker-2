@@ -1,0 +1,253 @@
+# ================================================================
+# MINI-SI D'ENTREPRISE - TOUS LES SERVICES ACTIFS
+# Configuration complète avec Mail, DNS, Proxy
+# ================================================================
+
+services:
+  # ================================================================
+  # INFRASTRUCTURE DE BASE
+  # ================================================================
+
+  # Base de données PostgreSQL
+  postgresql:
+    image: postgres:15-alpine
+    container_name: minisi-postgresql
+    hostname: postgresql
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: SecurePass123!@
+      POSTGRES_DB: entreprise_db
+      TZ: Europe/Paris
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./shared/data/postgresql:/var/lib/postgresql/data
+      - ./services/postgresql/init:/docker-entrypoint-initdb.d
+    networks:
+      minisi-network:
+        ipv4_address: 172.20.0.10
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d entreprise_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # Cache Redis
+  redis:
+    image: redis:7-alpine
+    container_name: minisi-redis
+    hostname: redis
+    command: redis-server --requirepass RedisPass456!@ --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - ./shared/data/redis:/data
+    networks:
+      minisi-network:
+        ipv4_address: 172.20.0.11
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "RedisPass456!@", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ================================================================
+  # SERVICES WEB FRONTAUX
+  # ================================================================
+
+  # Serveur Web Intranet (PHP/Apache)
+  web-intranet:
+    build:
+      context: ./services/web-intranet
+      dockerfile: Dockerfile
+    container_name: minisi-web-intranet
+    hostname: intranet
+    environment:
+      DOMAIN: entreprise.local
+      ADMIN_EMAIL: admin@entreprise.local
+      DB_HOST: postgresql
+      DB_USER: admin
+      DB_PASSWORD: SecurePass123!@
+      DB_NAME: entreprise_db
+      REDIS_HOST: redis
+      REDIS_PASSWORD: RedisPass456!@
+      API_HOST: api-metiers
+      API_PORT: "3000"
+      TZ: Europe/Paris
+    ports:
+      - "8080:80"
+    volumes:
+      - ./services/web-intranet/src:/var/www/html
+      - ./shared/files:/var/www/shared
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      minisi-network:
+        ipv4_address: 172.20.0.20
+    restart: unless-stopped
+
+  # API Métiers (Node.js)
+  api-metiers:
+    build:
+      context: ./services/api-metiers
+      dockerfile: Dockerfile
+    container_name: minisi-api-metiers
+    hostname: api-metiers
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DB_HOST: postgresql
+      DB_USER: admin
+      DB_PASSWORD: SecurePass123!@
+      DB_NAME: entreprise_db
+      REDIS_HOST: redis
+      REDIS_PASSWORD: RedisPass456!@
+      ADMIN_EMAIL: admin@entreprise.local
+      TZ: Europe/Paris
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./services/api-metiers/src:/app/src
+      - ./shared/files:/app/shared
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      minisi-network:
+        ipv4_address: 172.20.0.21
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+
+  # ================================================================
+  # PARTAGE DE FICHIERS - Nextcloud
+  # ================================================================
+  nextcloud:
+    image: nextcloud:28-apache
+    container_name: minisi-nextcloud
+    hostname: nextcloud
+    environment:
+      NEXTCLOUD_ADMIN_USER: nextadmin
+      NEXTCLOUD_ADMIN_PASSWORD: NextcloudPass123!@
+      NEXTCLOUD_TRUSTED_DOMAINS: "localhost nextcloud 127.0.0.1"
+      POSTGRES_HOST: postgresql
+      POSTGRES_DB: nextcloud_db
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: SecurePass123!@
+      REDIS_HOST: redis
+      REDIS_HOST_PASSWORD: RedisPass456!@
+      TZ: Europe/Paris
+    ports:
+      - "8082:80"
+    volumes:
+      - ./shared/files/nextcloud:/var/www/html
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      minisi-network:
+        ipv4_address: 172.20.0.22
+    restart: unless-stopped
+
+  # ================================================================
+  # SERVEUR MAIL - Postfix/Dovecot
+  # ================================================================
+  mailserver:
+    image: mailserver/docker-mailserver:latest
+    container_name: minisi-mailserver
+    hostname: mail
+    domainname: entreprise.local
+    environment:
+      ENABLE_SPAMASSASSIN: 0
+      ENABLE_CLAMAV: 0
+      ENABLE_FAIL2BAN: 0
+      ENABLE_POSTGREY: 0
+      ENABLE_SASLAUTHD: 0
+      ONE_DIR: 1
+      DMS_DEBUG: 0
+      PERMIT_DOCKER: network
+      POSTMASTER_ADDRESS: postmaster@entreprise.local
+      TZ: Europe/Paris
+    ports:
+      - "25:25"
+      - "143:143"
+      - "587:587"
+      - "993:993"
+    volumes:
+      - ./shared/mail/data:/var/mail
+      - ./shared/mail/state:/var/mail-state
+      - ./shared/mail/logs:/var/log/mail
+      - ./shared/mail/config:/tmp/docker-mailserver
+    networks:
+      minisi-network:
+        ipv4_address: 172.20.0.30
+    cap_add:
+      - NET_ADMIN
+    restart: unless-stopped
+
+  # ================================================================
+  # WEBMAIL - Roundcube
+  # ================================================================
+  roundcube:
+    image: roundcube/roundcubemail:1.6.6-apache
+    container_name: minisi-roundcube
+    hostname: webmail
+    environment:
+      ROUNDCUBEMAIL_DEFAULT_HOST: mailserver
+      ROUNDCUBEMAIL_DEFAULT_PORT: 143
+      ROUNDCUBEMAIL_SMTP_SERVER: mailserver
+      ROUNDCUBEMAIL_SMTP_PORT: 25
+      ROUNDCUBEMAIL_DB_TYPE: sqlite
+      TZ: Europe/Paris
+    ports:
+      - "8081:80"
+    depends_on:
+      - mailserver
+    networks:
+      minisi-network:
+        ipv4_address: 172.20.0.31
+    restart: unless-stopped
+
+  # ================================================================
+  # PROXY INVERSE - Nginx (HTTP uniquement)
+  # ================================================================
+  nginx:
+    image: nginx:alpine
+    container_name: minisi-nginx
+    hostname: proxy
+    ports:
+      - "80:80"
+    volumes:
+      - ./services/nginx/nginx-simple.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - web-intranet
+      - api-metiers
+      - nextcloud
+      - roundcube
+    networks:
+      minisi-network:
+        ipv4_address: 172.20.0.2
+    restart: unless-stopped
+
+# ================================================================
+# DÉFINITION DU RÉSEAU
+# ================================================================
+networks:
+  minisi-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16

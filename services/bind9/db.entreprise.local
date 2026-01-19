@@ -1,0 +1,28 @@
+$TTL 86400
+@   IN  SOA ns1.entreprise.local. admin.entreprise.local. (
+        2024011800      ; Serial
+        3600            ; Refresh
+        1800            ; Retry
+        604800          ; Expire
+        86400           ; Minimum TTL
+    )
+
+@           IN  NS      ns1.entreprise.local.
+@           IN  A       172.20.0.3
+
+; Hôtes
+ns1         IN  A       172.20.0.3
+mail        IN  A       172.20.0.4
+proxy       IN  A       172.20.0.2
+web         IN  A       172.20.0.5
+api         IN  A       172.20.0.6
+db          IN  A       172.20.0.7
+redis       IN  A       172.20.0.8
+nextcloud   IN  A       172.20.0.9
+webmail     IN  A       172.20.0.10
+
+; Alias
+intranet    IN  CNAME   web.entreprise.local.
+cloud       IN  CNAME   nextcloud.entreprise.local.
+mail-web    IN  CNAME   webmail.entreprise.local.
+postgresql  IN  CNAME   db.entreprise.local.

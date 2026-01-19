@@ -1,0 +1,18 @@
+# Postfix master.cf - Configuration des services
+# Service type  private unpriv  chroot  wakeup maxproc command + args
+
+# SMTP Services
+smtp      inet  n       -       y       -       -       smtpd
+  -o content_filter=spamassassin
+submission inet  n       -       y       -       -       smtpd
+  -o syslog_name=postfix/submission
+  -o smtpd_tls_security_level=encrypt
+  -o smtpd_sasl_auth_enable=yes
+
+# Delivery Services  
+maildrop  unix  -       n       n       -       -       pipe
+  flags=DRhu user=vmail argv=/usr/bin/maildrop -d ${user}@${nexthop} ${recipient} ${user} ${extension} ${nexthop}
+
+# Services locaux
+local     unix  -       n       n       -       -       local
+virtual   unix  -       n       n       -       -       virtual

@@ -1,0 +1,40 @@
+# Postfix main.cf - Configuration principale
+# Configuration minimale pour le démarrage
+
+# Hostname
+myhostname = mail.entreprise.local
+mydomain = entreprise.local
+myorigin = $mydomain
+
+# Listening addresses
+inet_interfaces = all
+inet_protocols = all
+
+# Destination
+mydestination = $myhostname, localhost.$mydomain, localhost, $mydomain
+
+# Routing
+local_recipient_maps = unix:passwd.byname $alias_maps
+unknown_local_recipient_reject_code = 550
+
+# Relay
+mynetworks = 127.0.0.0/8, 172.20.0.0/16
+relayhost =
+
+# Aliases
+alias_maps = hash:/etc/aliases
+alias_database = hash:/etc/aliases
+
+# Delivery
+mail_spool_directory = /var/mail
+mailbox_size_limit = 0
+message_size_limit = 0
+
+# Logging
+debug_peer_level = 2
+debug_peer_list = 127.0.0.1
+
+# TLS
+smtp_tls_security_level = may
+smtp_tls_note_cipher_version = yes
+smtpd_tls_security_level = may

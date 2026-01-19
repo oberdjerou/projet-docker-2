@@ -1,0 +1,113 @@
+services:
+  # ===== BASE DE DONNEES =====
+  postgresql:
+    image: postgres:15-alpine
+    container_name: minisi-postgresql
+    hostname: postgresql.entreprise.local
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: SecurePass123!@
+      POSTGRES_DB: entreprise_db
+      TZ: Europe/Paris
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./shared/data/postgresql:/var/lib/postgresql/data
+      - ./services/postgresql/init:/docker-entrypoint-initdb.d
+    networks:
+      - minisi-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ===== CACHE =====
+  redis:
+    image: redis:7-alpine
+    container_name: minisi-redis
+    hostname: redis.entreprise.local
+    command: redis-server --requirepass RedisPass456!@ --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - ./shared/data/redis:/data
+    networks:
+      - minisi-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ===== SERVICES WEB FRONTAUX =====
+
+  # Web Intranet (PHP/Apache)
+  web-intranet:
+    build:
+      context: ./services/web-intranet
+      dockerfile: Dockerfile
+    container_name: minisi-web-intranet
+    hostname: intranet.entreprise.local
+    environment:
+      DOMAIN: entreprise.local
+      DB_HOST: postgresql
+      DB_USER: admin
+      DB_PASSWORD: SecurePass123!@
+      DB_NAME: entreprise_db
+      REDIS_HOST: redis
+      REDIS_PASSWORD: RedisPass456!@
+      TZ: Europe/Paris
+    ports:
+      - "8080:80"
+    volumes:
+      - ./services/web-intranet/src:/var/www/html
+      - ./shared/files:/var/www/shared
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - minisi-network
+    restart: unless-stopped
+
+  # API Métiers (Node.js)
+  api-metiers:
+    build:
+      context: ./services/api-metiers
+      dockerfile: Dockerfile
+    container_name: minisi-api-metiers
+    hostname: api.entreprise.local
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DB_HOST: postgresql
+      DB_USER: admin
+      DB_PASSWORD: SecurePass123!@
+      DB_NAME: entreprise_db
+      REDIS_HOST: redis
+      REDIS_PASSWORD: RedisPass456!@
+      TZ: Europe/Paris
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./services/api-metiers/src:/app/src
+      - ./shared/files:/app/shared
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - minisi-network
+    restart: unless-stopped
+
+networks:
+  minisi-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16

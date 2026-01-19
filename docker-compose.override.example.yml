@@ -1,0 +1,35 @@
+version: '3.9'
+
+# Docker Compose Overrides for Development
+# Copy to docker-compose.override.yml and customize as needed
+
+services:
+  # Enable debug mode for API
+  api-metiers:
+    environment:
+      DEBUG: "true"
+      LOG_LEVEL: "debug"
+    volumes:
+      - ./services/api-metiers/src:/app/src
+    command: npm run dev
+
+  # PostgreSQL with verbose logging
+  postgresql:
+    command: 
+      - "postgres"
+      - "-c"
+      - "log_statement=all"
+      - "-c"
+      - "log_duration=on"
+
+  # Reduce memory limits for development
+  web-intranet:
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  # Expose Redis for development
+  redis:
+    ports:
+      - "6379:6379"

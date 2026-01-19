@@ -1,0 +1,77 @@
+services:
+  postgresql:
+    image: postgres:15-alpine
+    container_name: minisi-postgresql
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: SecurePass123!@
+      POSTGRES_DB: entreprise_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./shared/data/postgresql:/var/lib/postgresql/data
+    networks:
+      - minisi-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: minisi-redis
+    command: redis-server --requirepass RedisPass456!@
+    ports:
+      - "6379:6379"
+    volumes:
+      - ./shared/data/redis:/data
+    networks:
+      - minisi-network
+
+  web-intranet:
+    image: php:8.2-apache
+    container_name: minisi-web
+    ports:
+      - "8080:80"
+    volumes:
+      - ./services/web-intranet/src:/var/www/html
+    networks:
+      - minisi-network
+    depends_on:
+      - postgresql
+      - redis
+
+  api-metiers:
+    image: node:18-alpine
+    container_name: minisi-api
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./services/api-metiers/src:/app
+    working_dir: /app
+    command: npm install && node server.js
+    networks:
+      - minisi-network
+    depends_on:
+      - postgresql
+
+  roundcube:
+    image: roundcube/roundcubemail:latest
+    container_name: minisi-roundcube
+    ports:
+      - "8081:80"
+    networks:
+      - minisi-network
+
+  nextcloud:
+    image: nextcloud:latest
+    container_name: minisi-nextcloud
+    environment:
+      NEXTCLOUD_ADMIN_USER: nextadmin
+      NEXTCLOUD_ADMIN_PASSWORD: NextcloudPass123!@
+    ports:
+      - "8082:80"
+    volumes:
+      - ./shared/files/nextcloud:/var/www/html
+    networks:
+      - minisi-network
+
+networks:
+  minisi-network:
+    driver: bridge
