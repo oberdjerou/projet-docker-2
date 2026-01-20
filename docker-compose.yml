@@ -5,37 +5,38 @@ services:
 
   # Base de données PostgreSQL
   postgresql:
-    image: postgres:${POSTGRES_VERSION:-15}-alpine
+    image: postgres:15-alpine
     container_name: minisi-postgresql
-    hostname: postgresql.${DOMAIN}
+    hostname: postgresql.entreprise.local
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=fr_FR.UTF-8"
-      TZ: ${TIMEZONE}
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: SecurePass123!@
+      POSTGRES_DB: entreprise_db
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+      TZ: Africa/Dakar
     ports:
-      - "${POSTGRES_PORT}:5432"
+      - "5432:5432"
     volumes:
       - ./shared/data/postgresql:/var/lib/postgresql/data
       - ./services/postgresql/init:/docker-entrypoint-initdb.d
     networks:
       - minisi-network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      test: ["CMD-SHELL", "pg_isready -U admin -d entreprise_db"]
+      interval: 5s
+      timeout: 10s
+      retries: 15
+      start_period: 60s
     restart: unless-stopped
 
   # Cache Redis
   redis:
-    image: redis:${REDIS_VERSION:-7}-alpine
+    image: redis:7-alpine
     container_name: minisi-redis
-    hostname: redis.${DOMAIN}
-    command: redis-server --requirepass ${REDIS_PASSWORD} --appendonly yes
+    hostname: redis.entreprise.local
+    command: redis-server --requirepass RedisPass456!@ --appendonly yes
     ports:
-      - "${REDIS_PORT}:6379"
+      - "6379:6379"
     volumes:
       - ./shared/data/redis:/data
     networks:
@@ -57,19 +58,21 @@ services:
       context: ./services/web-intranet
       dockerfile: Dockerfile
     container_name: minisi-web-intranet
-    hostname: intranet.${DOMAIN}
+    hostname: intranet.entreprise.local
     environment:
-      DOMAIN: ${DOMAIN}
-      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      DOMAIN: entreprise.local
+      ADMIN_EMAIL: kouria.tasko@entreprise.local
+      ADMIN_USER: kouria_tasko
+      ADMIN_FULLNAME: Kouria Tasko
       DB_HOST: postgresql
-      DB_USER: ${POSTGRES_USER}
-      DB_PASSWORD: ${POSTGRES_PASSWORD}
-      DB_NAME: ${POSTGRES_DB}
+      DB_USER: admin
+      DB_PASSWORD: SecurePass123!@
+      DB_NAME: entreprise_db
       REDIS_HOST: redis
-      REDIS_PASSWORD: ${REDIS_PASSWORD}
-      TZ: ${TIMEZONE}
+      REDIS_PASSWORD: RedisPass456!@
+      TZ: Africa/Dakar
     ports:
-      - "${WEB_PORT}:80"
+      - "8080:80"
     volumes:
       - ./services/web-intranet/src:/var/www/html
       - ./shared/files:/var/www/shared
@@ -88,20 +91,20 @@ services:
       context: ./services/api-metiers
       dockerfile: Dockerfile
     container_name: minisi-api-metiers
-    hostname: api.${DOMAIN}
+    hostname: api.entreprise.local
     environment:
       NODE_ENV: production
       PORT: 3000
       DB_HOST: postgresql
-      DB_USER: ${POSTGRES_USER}
-      DB_PASSWORD: ${POSTGRES_PASSWORD}
-      DB_NAME: ${POSTGRES_DB}
+      DB_USER: admin
+      DB_PASSWORD: SecurePass123!@
+      DB_NAME: entreprise_db
       REDIS_HOST: redis
-      REDIS_PASSWORD: ${REDIS_PASSWORD}
-      ADMIN_EMAIL: ${ADMIN_EMAIL}
-      TZ: ${TIMEZONE}
+      REDIS_PASSWORD: RedisPass456!@
+      ADMIN_EMAIL: kouria.tasko@entreprise.local
+      TZ: Africa/Dakar
     ports:
-      - "${API_PORT}:3000"
+      - "3000:3000"
     volumes:
       - ./services/api-metiers/src:/app/src
       - ./shared/files:/app/shared
@@ -118,172 +121,139 @@ services:
   # SERVICES DE MESSAGERIE
   # ================================================================
 
-  # Serveur Mail (Postfix + Dovecot) - COMMENTÉ
-  # postfix-dovecot:
-  #   build:
-  #     context: ./services/postfix-dovecot
-  #     dockerfile: Dockerfile
-  #   container_name: minisi-mail
-  #   hostname: ${MAIL_HOSTNAME}
-  #   environment:
-  #     MAIL_DOMAIN: ${MAIL_DOMAIN}
-  #     POSTMASTER_EMAIL: ${POSTMASTER_EMAIL}
-  #     DOVECOT_PLAINTEXT_AUTH: ${DOVECOT_PLAINTEXT_AUTH}
-  #     TZ: ${TIMEZONE}
-  #   ports:
-  #     - "25:25"       # SMTP
-  #     - "143:143"     # IMAP
-  #     - "587:587"     # SMTP TLS
-  #     - "993:993"     # IMAPS
-  #   volumes:
-  #     - ./shared/mail:/var/mail
-  #     - ./services/postfix-dovecot/config:/etc/postfix
-  #   networks:
-  #     - minisi-network
-  #   restart: unless-stopped
+  # Serveur Mail (Postfix + Dovecot)
+  postfix-dovecot:
+    image: mailserver/docker-mailserver:latest
+    container_name: minisi-mail
+    hostname: mail.entreprise.local
+    domainname: entreprise.local
+    environment:
+      OVERRIDE_HOSTNAME: mail.entreprise.local
+      POSTMASTER_ADDRESS: postmaster@entreprise.local
+      TZ: Africa/Dakar
+      PERMIT_DOCKER: network
+      ENABLE_SPAMASSASSIN: 0
+      ENABLE_CLAMAV: 0
+      ENABLE_FAIL2BAN: 0
+      ENABLE_POSTGREY: 0
+      ENABLE_QUOTAS: 0
+      ONE_DIR: 1
+      SSL_TYPE: ''
+      DOVECOT_TLS: no
+      LOG_LEVEL: debug
+    ports:
+      - "25:25"       # SMTP
+      - "143:143"     # IMAP
+      - "587:587"     # SMTP TLS
+      - "993:993"     # IMAPS
+    volumes:
+      - mail-data:/var/mail
+      - mail-state:/var/mail-state
+      - mail-logs:/var/log/mail
+      - ./shared/mail/config:/tmp/docker-mailserver
+    networks:
+      - minisi-network
+    restart: unless-stopped
 
-  # Webmail Roundcube - COMMENTÉ
-  # roundcube:
-  #   image: roundcube/roundcubemail:1.6.1
-  #   container_name: minisi-roundcube
-  #   hostname: webmail.${DOMAIN}
-  #   environment:
-  #     ROUNDCUBE_DB_TYPE: pgsql
-  #     ROUNDCUBE_DB_HOST: postgresql
-  #     ROUNDCUBE_DB_NAME: ${ROUNDCUBE_DB_NAME}
-  #     ROUNDCUBE_DB_USER: ${ROUNDCUBE_DB_USER}
-  #     ROUNDCUBE_DB_PASSWORD: ${ROUNDCUBE_DB_PASSWORD}
-  #     ROUNDCUBE_IMAP_HOST: postfix-dovecot
-  #     ROUNDCUBE_SMTP_HOST: postfix-dovecot
-  #     ROUNDCUBE_DEFAULT_HOST: "ssl://postfix-dovecot"
-  #     ROUNDCUBE_DEFAULT_PORT: 993
-  #     ROUNDCUBE_SMTP_PORT: 25
-  #     ROUNDCUBE_PLUGIN_MANAGER: "true"
-  #   ports:
-  #     - "${MAIL_WEB_PORT}:80"
-  #   depends_on:
-  #     postgresql:
-  #       condition: service_healthy
-  #     postfix-dovecot:
-  #       condition: service_started
-  #   networks:
-  #     - minisi-network
-  #   restart: unless-stopped
+  # Webmail Roundcube
+  roundcube:
+    image: roundcube/roundcubemail:latest-apache
+    container_name: minisi-roundcube
+    hostname: webmail.entreprise.local
+    environment:
+      ROUNDCUBEMAIL_DB_TYPE: pgsql
+      ROUNDCUBEMAIL_DB_HOST: postgresql
+      ROUNDCUBEMAIL_DB_NAME: roundcube_db
+      ROUNDCUBEMAIL_DB_USER: roundcube_user
+      ROUNDCUBEMAIL_DB_PASSWORD: RoundcubePass123!@
+      ROUNDCUBEMAIL_DEFAULT_HOST: postfix-dovecot
+      ROUNDCUBEMAIL_DEFAULT_PORT: 143
+      ROUNDCUBEMAIL_SMTP_SERVER: postfix-dovecot
+      ROUNDCUBEMAIL_SMTP_PORT: 25
+      ROUNDCUBEMAIL_UPLOAD_MAX_FILESIZE: 25M
+    ports:
+      - "8081:80"
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      postfix-dovecot:
+        condition: service_started
+    networks:
+      - minisi-network
+    restart: unless-stopped
 
   # ================================================================
   # PARTAGE DE FICHIERS
   # ================================================================
 
-  # Nextcloud - COMMENTÉ
-  # nextcloud:
-  #   image: nextcloud:27-apache
-  #   container_name: minisi-nextcloud
-  #   hostname: nextcloud.${DOMAIN}
-  #   environment:
-  #     NEXTCLOUD_ADMIN_USER: ${NEXTCLOUD_ADMIN_USER}
-  #     NEXTCLOUD_ADMIN_PASSWORD: ${NEXTCLOUD_ADMIN_PASSWORD}
-  #     NEXTCLOUD_TRUSTED_DOMAINS: ${NEXTCLOUD_TRUSTED_DOMAINS}
-  #     POSTGRES_HOST: postgresql
-  #     POSTGRES_DB: nextcloud_db
-  #     POSTGRES_USER: ${POSTGRES_USER}
-  #     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-  #     REDIS_HOST: redis
-  #     REDIS_HOST_PASSWORD: ${REDIS_PASSWORD}
-  #     TZ: ${TIMEZONE}
-  #   ports:
-  #     - "${NEXTCLOUD_PORT}:80"
-  #   volumes:
-  #     - ./shared/files/nextcloud:/var/www/html
-  #     - ./shared/files/data:/var/www/html/data
-  #   depends_on:
-  #     postgresql:
-  #       condition: service_healthy
-  #     redis:
-  #       condition: service_healthy
-  #   networks:
-  #     - minisi-network
-  #   restart: unless-stopped
+  # Nextcloud
+  nextcloud:
+    image: nextcloud:27-apache
+    container_name: minisi-nextcloud
+    hostname: nextcloud.entreprise.local
+    environment:
+      NEXTCLOUD_ADMIN_USER: kouria_tasko
+      NEXTCLOUD_ADMIN_PASSWORD: NextcloudPass123!@
+      NEXTCLOUD_TRUSTED_DOMAINS: "localhost,nextcloud,127.0.0.1,entreprise.local"
+      POSTGRES_HOST: postgresql
+      POSTGRES_DB: nextcloud_db
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: SecurePass123!@
+      REDIS_HOST: redis
+      REDIS_HOST_PASSWORD: RedisPass456!@
+      TZ: Africa/Dakar
+    ports:
+      - "8082:80"
+    volumes:
+      - ./shared/files/nextcloud:/var/www/html
+      - ./shared/files/data:/var/www/html/data
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - minisi-network
+    restart: unless-stopped
 
   # ================================================================
   # SERVICES INFRASTRUCTURE
   # ================================================================
 
-  # Serveur DNS (Bind9) - COMMENTÉ
-  # bind9:
-  #   image: internetsystemsconsortium/bind9:9.20
-  #   container_name: minisi-bind9
-  #   hostname: dns.${DOMAIN}
-  #   environment:
-  #     TZ: ${TIMEZONE}
-  #   ports:
-  #     - "53:53/tcp"
-  #     - "53:53/udp"
-  #   volumes:
-  #     - ./services/bind9/named.conf:/etc/bind/named.conf:ro
-  #     - ./services/bind9/zones:/etc/bind/zones:ro
-  #     - ./shared/data/bind9:/var/cache/bind
-  #   networks:
-  #     minisi-network:
-  #       ipv4_address: 172.20.0.3
-  #   restart: unless-stopped
-
-  # Serveur DHCP (Kea) - COMMENTÉ
-  # kea-dhcp:
-  #   image: mmguero/kea:latest
-  #   container_name: minisi-dhcp
-  #   hostname: dhcp.${DOMAIN}
-  #   environment:
-  #     TZ: ${TIMEZONE}
-  #   ports:
-  #     - "67:67/udp"
-  #     - "68:68/udp"
-  #   volumes:
-  #     - ./services/kea-dhcp/kea.conf:/etc/kea/kea.conf:ro
-  #     - ./shared/data/kea:/var/lib/kea
-  #   networks:
-  #     - minisi-network
-  #   restart: unless-stopped
-
-  # Serveur Proxy Inverse (Nginx) - COMMENTÉ
-  # nginx:
-  #   image: nginx:alpine
-  #   container_name: minisi-nginx
-  #   hostname: proxy.${DOMAIN}
-  #   environment:
-  #     TZ: ${TIMEZONE}
-  #   ports:
-  #     - "${NGINX_HTTP}:80"
-  #     - "${NGINX_HTTPS}:443"
-  #   volumes:
-  #     - ./services/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-  #     - ./services/nginx/conf.d:/etc/nginx/conf.d:ro
-  #     - ./services/nginx/ssl:/etc/nginx/ssl:ro
-  #     - ./shared/files:/mnt/shared:ro
-  #   depends_on:
-  #     - web-intranet
-  #     - api-metiers
-  #     - roundcube
-  #     - nextcloud
-  #   networks:
-  #     - minisi-network
-  #   restart: unless-stopped
+  # Serveur Proxy Inverse (Nginx)
+  nginx:
+    image: nginx:alpine
+    container_name: minisi-nginx
+    hostname: proxy.entreprise.local
+    environment:
+      TZ: Africa/Dakar
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./services/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./services/nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./services/nginx/ssl:/etc/nginx/ssl:ro
+      - ./shared/files:/mnt/shared:ro
+    depends_on:
+      - web-intranet
+      - api-metiers
+      - roundcube
+      - nextcloud
+    networks:
+      - minisi-network
+    restart: unless-stopped
 
   # ================================================================
-  # SERVICES VOIP (OPTIONNEL - COMMENTÉ)
+  # SERVICES VOIP - OPTIONNEL
   # ================================================================
-
-  # Asterisk VoIP - COMMENTÉ
+  # Asterisk VoIP - Image indisponible, à implémenter avec une image personnalisée
   # asterisk:
-  #   build:
-  #     context: ./services/asterisk
-  #     dockerfile: Dockerfile
+  #   image: asterisk:latest
   #   container_name: minisi-asterisk
-  #   hostname: voip.${DOMAIN}
+  #   hostname: voip.entreprise.local
   #   environment:
-  #     ASTERISK_ADMIN_USER: ${ASTERISK_ADMIN_USER}
-  #     ASTERISK_ADMIN_PASSWORD: ${ASTERISK_ADMIN_PASSWORD}
-  #     ASTERISK_CONTEXT: ${ASTERISK_CONTEXT}
-  #     TZ: ${TIMEZONE}
+  #     TZ: Africa/Dakar
   #   ports:
   #     - "5060:5060/tcp"
   #     - "5060:5060/udp"
@@ -291,7 +261,6 @@ services:
   #     - "10000-10100:10000-10100/udp"
   #     - "8088:8088"
   #   volumes:
-  #     - ./services/asterisk/config:/etc/asterisk
   #     - ./shared/data/asterisk:/var/lib/asterisk
   #   networks:
   #     - minisi-network
@@ -305,4 +274,11 @@ networks:
     driver: bridge
     ipam:
       config:
-        - subnet: ${NETWORK_SUBNET}
+        - subnet: 172.20.0.0/16
+# ================================================================
+# VOLUMES DOCKER
+# ================================================================
+volumes:
+  mail-data:
+  mail-state:
+  mail-logs:

@@ -27,6 +27,7 @@ $db_config = [
 // Connexion à la base de données
 $db_connected = false;
 $db_status = "Extension non disponible";
+$db_error = "";
 
 // Vérifier PDO PostgreSQL
 if (extension_loaded('pdo')) {
@@ -37,7 +38,11 @@ if (extension_loaded('pdo')) {
                 "pgsql:host={$db_config['host']};dbname={$db_config['dbname']}",
                 $db_config['user'],
                 $db_config['password'],
-                [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT => 5]
+                [
+                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, 
+                    PDO::ATTR_TIMEOUT => 30,  // Augmenté de 5 à 30 secondes pour démarrage lent
+                    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                ]
             );
             $db_status = "Connecté";
             $db_connected = true;
@@ -45,6 +50,7 @@ if (extension_loaded('pdo')) {
             $db_status = "PDO disponible mais pas pdo_pgsql";
         }
     } catch (PDOException $e) {
+        $db_error = $e->getMessage();
         $db_status = "Erreur de connexion: " . substr($e->getMessage(), 0, 50) . "...";
         $db_connected = false;
     }
@@ -350,7 +356,13 @@ $current_time = date('H:i:s', time());
         
         <div class="services-grid">
             <div class="service-card">
-                <h3>📧 Webmail</h3>
+                <h3>� Administration</h3>
+                <p>Panel admin: employés, projets, tâches</p>
+                <a href="/admin.php">Accéder →</a>
+            </div>
+            
+            <div class="service-card">
+                <h3>�📧 Webmail</h3>
                 <p>Interface Roundcube pour messagerie interne</p>
                 <a href="http://localhost:8081" target="_blank" rel="noopener">Accéder →</a>
             </div>
@@ -365,12 +377,6 @@ $current_time = date('H:i:s', time());
                 <h3>🔌 API Métiers</h3>
                 <p>Interface API REST avec tous les endpoints</p>
                 <a href="http://localhost:3000/api" target="_blank" rel="noopener">Accéder →</a>
-            </div>
-            
-            <div class="service-card">
-                <h3>📊 Tableau de Bord</h3>
-                <p>Monitorer les services et statistiques</p>
-                <a href="/">Actualiser →</a>
             </div>
         </div>
         

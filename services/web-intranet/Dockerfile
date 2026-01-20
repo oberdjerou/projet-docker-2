@@ -11,7 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Installation des extensions PHP essentielles
-RUN docker-php-ext-install -j$(nproc) pdo pdo_pgsql curl
+RUN docker-php-ext-install -j$(nproc) pdo pdo_pgsql pgsql curl
 
 # Installation de Redis
 RUN pecl install redis && docker-php-ext-enable redis
